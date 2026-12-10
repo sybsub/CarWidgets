@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 卡片占位：桌面 1 列 × 2 行，对应 180×120dp 网格 -->
+    <dimen name="widget_card_width">180dp</dimen>
+    <dimen name="widget_card_height">240dp</dimen>
+
+    <dimen name="card_radius">0dp</dimen>
+    <dimen name="card_stroke">1dp</dimen>
+    <dimen name="card_padding">12dp</dimen>
+
+    <!-- 天气图标尺寸：用物理像素，与预览图 46×2=92px 一致，避免 density 换算导致偏小 -->
+    <dimen name="weather_icon_size">92px</dimen>
+</resources>

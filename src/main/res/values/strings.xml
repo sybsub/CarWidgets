@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">车机小组件</string>
+    <string name="weather_widget_label">定位天气</string>
+    <string name="calendar_widget_label">日历农历</string>
+    <string name="settings_label">设置天气位置</string>
+
+    <string name="place_current">当前位置</string>
+    <string name="weather_unknown">获取中…</string>
+    <string name="weather_stale">数据未更新</string>
+    <string name="last_update">更新于 %1$s</string>
+    <string name="time_unsynced">日期未校准</string>
+
+    <string name="state_loading">正在获取…</string>
+    <string name="state_ok">实时</string>
+    <string name="state_stale">暂无网络 · 显示上次数据</string>
+    <string name="state_no_location">无法定位 · 点按重试</string>
+    <string name="state_net_error">网络异常 · 点按重试</string>
+    <string name="state_idle">点按获取天气</string>
+
+    <string name="placeholder_day">--</string>
+    <string name="placeholder_month">--月--日</string>
+    <string name="placeholder_week">星期--</string>
+    <string name="placeholder_ganzhi"></string>
+</resources>

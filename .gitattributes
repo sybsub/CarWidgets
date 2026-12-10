@@ -1,0 +1,7 @@
+# 脚本和 workflow 必须是 LF，否则 Linux (GitHub Actions) 下无法执行
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# 其余文本文件交给 git 自动判断
+* text=auto

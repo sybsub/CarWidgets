@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 天气卡：直角、半透明深色底略带冷调、淡青色描边（对齐高德卡风格） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/card_bg_cool" />
+    <stroke android:width="@dimen/card_stroke" android:color="@color/card_border_cyan" />
+</shape>

@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF10151A">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="设置天气位置"
+            android:textColor="#FFFFFFFF"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="车机自动定位不准时，手动指定城市。天气按所选城市的经纬度获取。"
+            android:textColor="#FFB8C4D0"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tv_current"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:textColor="#FF8FCAD8"
+            android:textSize="17sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="常用城市"
+            android:textColor="#FFFFFFFF"
+            android:textSize="19sp" />
+
+        <GridLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:columnCount="3"
+            android:rowCount="4"
+            android:alignmentMode="alignMargins"
+            android:columnOrderPreserved="false">
+
+            <Button android:id="@+id/btn_xicheng" android:text="西城" android:textSize="17sp" />
+            <Button android:id="@+id/btn_xiamen"    android:text="厦门" android:textSize="17sp" />
+            <Button android:id="@+id/btn_fuzhou"    android:text="福州" android:textSize="17sp" />
+            <Button android:id="@+id/btn_quanzhou"  android:text="泉州" android:textSize="17sp" />
+            <Button android:id="@+id/btn_guangzhou" android:text="广州" android:textSize="17sp" />
+            <Button android:id="@+id/btn_shanghai"  android:text="上海" android:textSize="17sp" />
+            <Button android:id="@+id/btn_beijing"   android:text="北京" android:textSize="17sp" />
+            <Button android:id="@+id/btn_shenzhen"  android:text="深圳" android:textSize="17sp" />
+            <Button android:id="@+id/btn_hangzhou"  android:text="杭州" android:textSize="17sp" />
+            <Button android:id="@+id/btn_chengdu"   android:text="成都" android:textSize="17sp" />
+            <Button android:id="@+id/btn_wuhan"     android:text="武汉" android:textSize="17sp" />
+            <Button android:id="@+id/btn_xian"      android:text="西安" android:textSize="17sp" />
+        </GridLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="或输入经纬度"
+            android:textColor="#FFFFFFFF"
+            android:textSize="19sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/et_lat"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="纬度 如 39.92"
+                android:inputType="numberDecimal|numberSigned"
+                android:textColor="#FFFFFFFF"
+                android:textColorHint="#FF7A8896"
+                android:textSize="17sp" />
+
+            <EditText
+                android:id="@+id/et_lon"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="经度 如 116.36"
+                android:inputType="numberDecimal|numberSigned"
+                android:textColor="#FFFFFFFF"
+                android:textColorHint="#FF7A8896"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_save_coord"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="按经纬度设置"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btn_auto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="恢复自动定位"
+            android:textSize="18sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="刷新规则（分钟 / 公里）"
+            android:textColor="#FFFFFFFF"
+            android:textSize="19sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="检查间隔内不取位置；超过检查间隔后位移达标或到最长间隔才刷新。最长间隔 = 检查间隔 + 最长增量。范围：间隔 1-30 分、位移 0.5-5 公里、增量 15-120 分。"
+            android:textColor="#FFB8C4D0"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="170dp"
+                android:layout_height="wrap_content"
+                android:text="检查间隔（分）"
+                android:textColor="#FF8FCAD8"
+                android:textSize="17sp" />
+
+            <EditText
+                android:id="@+id/et_min_time"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="number"
+                android:textColor="#FFFFFFFF"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="170dp"
+                android:layout_height="wrap_content"
+                android:text="位移阈值（公里）"
+                android:textColor="#FF8FCAD8"
+                android:textSize="17sp" />
+
+            <EditText
+                android:id="@+id/et_min_dist"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="numberDecimal"
+                android:textColor="#FFFFFFFF"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="170dp"
+                android:layout_height="wrap_content"
+                android:text="最长增量（分）"
+                android:textColor="#FF8FCAD8"
+                android:textSize="17sp" />
+
+            <EditText
+                android:id="@+id/et_max_refresh"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="number"
+                android:textColor="#FFFFFFFF"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_save_rules"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="保存刷新规则"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btn_close"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="关闭"
+            android:textSize="18sp" />
+    </LinearLayout>
+</ScrollView>

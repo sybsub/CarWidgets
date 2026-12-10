@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/calendar_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/card_bg_calendar"
+    android:padding="20px">
+
+    <!-- 年月 + 星期 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/tv_ym"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/placeholder_month"
+            android:textColor="@color/text_secondary"
+            android:textSize="32px"
+            android:singleLine="true" />
+
+        <TextView
+            android:id="@+id/tv_week"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/placeholder_week"
+            android:textColor="@color/text_secondary"
+            android:textSize="32px"
+            android:singleLine="true" />
+    </LinearLayout>
+
+    <!-- 分隔线：用 LinearLayout 而非 View，View 不在 RemoteViews 白名单内 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="2px"
+        android:layout_marginTop="4px"
+        android:background="@color/divider"
+        android:orientation="horizontal" />
+
+    <!-- 大号公历日：保持 116px -->
+    <TextView
+        android:id="@+id/tv_day"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4px"
+        android:gravity="center"
+        android:text="@string/placeholder_day"
+        android:textColor="@color/text_primary"
+        android:textSize="116px"
+        android:textStyle="bold" />
+
+    <!-- 农历月日 -->
+    <TextView
+        android:id="@+id/tv_lunar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@string/placeholder_month"
+        android:textColor="@color/text_primary"
+        android:textSize="40px"
+        android:singleLine="true" />
+
+    <!-- 干支 + 生肖 -->
+    <TextView
+        android:id="@+id/tv_ganzhi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2px"
+        android:gravity="center"
+        android:text="@string/placeholder_ganzhi"
+        android:textColor="@color/text_secondary"
+        android:textSize="30px"
+        android:singleLine="true" />
+
+    <!-- 节气 / 节日：无内容时隐藏，把空间让给宜忌 -->
+    <TextView
+        android:id="@+id/tv_festival"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6px"
+        android:gravity="center"
+        android:text="@string/placeholder_ganzhi"
+        android:textColor="@color/text_primary"
+        android:textSize="32px"
+        android:singleLine="true" />
+
+    <!-- 弹性占位：把宜忌框推到卡片底部，与天气卡最后一行（散射）齐平；
+         宜忌内容变多时该占位自动收缩，宜忌框自然向上撑 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal" />
+
+    <!-- 宜 / 忌：标签列固定宽，内容列自动换行；整框贴底、框内垂直居中 -->
+    <LinearLayout
+        android:id="@+id/yiji_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:padding="6px"
+        android:background="@drawable/yiji_bg">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_yi_label"
+                android:layout_width="34px"
+                android:layout_height="wrap_content"
+                android:text="宜"
+                android:textColor="@color/card_border_yellow"
+                android:textSize="26px" />
+
+            <TextView
+                android:id="@+id/tv_yi"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:textColor="@color/text_secondary"
+                android:textSize="26px"
+                android:lineSpacingExtra="2px" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2px"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_ji_label"
+                android:layout_width="34px"
+                android:layout_height="wrap_content"
+                android:text="忌"
+                android:textColor="@color/card_border_yellow"
+                android:textSize="26px" />
+
+            <TextView
+                android:id="@+id/tv_ji"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:textColor="@color/text_secondary"
+                android:textSize="26px"
+                android:lineSpacingExtra="2px" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 日期未校准提示（默认隐藏）：异常时间时宜忌框隐藏，此提示贴底显示 -->
+    <TextView
+        android:id="@+id/tv_unsynced"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@string/time_unsynced"
+        android:textColor="@color/text_primary"
+        android:textSize="28px"
+        android:visibility="gone"
+        android:singleLine="true" />
+</LinearLayout>

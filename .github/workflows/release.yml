@@ -1,0 +1,68 @@
+name: Build & Release APK
+
+# 打 v* 标签时自动构建 APK 并发布到 Releases 页
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        # ubuntu-latest runner 预装 Android SDK 于 /usr/local/lib/android/sdk，
+        # 这里直接用它的 sdkmanager 安装构建所需版本（不依赖 setup-android action）
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMGR" ] || SDKMGR="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          echo "y" | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build APK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: bash build.sh
+
+      - name: Rename APK with tag
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p dist
+          cp build/CarWidgets.apk "dist/CarWidgets-${TAG}.apk"
+          ls -lh dist/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWidgets-apk
+          path: dist/*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
+          body: |
+            ## CarWidgets 车机桌面小组件
+            由 GitHub Actions 从源码自动构建，签名证书为本仓库的 `debug.keystore`。
+
+            - 定位天气卡 + 日历农历卡，适配 GKUI19 / Android 5.1（API 22）
+            - 安装后在桌面小组件列表添加即可
+            - 完整功能与配置见 [README](README.md)
