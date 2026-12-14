@@ -19,8 +19,11 @@ final class Prefs {
     static final String K_TEMP = "temp";
     static final String K_WCODE = "wcode";
     static final String K_WEATHER_TIME = "weather_time";
-    static final String K_NET_OK = "net_ok";
     static final String K_LAST_ATTEMPT = "last_attempt";
+    /** 本次开机的 elapsedRealtime，用于识别重启并开启联网探测窗口 */
+    static final String K_BOOT_TIME = "boot_time";
+    /** 本次开机已成功同步：探测窗口立即结束，恢复原刷新规则 */
+    static final String K_BOOT_SYNCED = "boot_synced";
 
     /* 刷新规则：minTime 闸门 + 位移阈值 + 最长间隔（三者相加） */
     static final String K_MIN_TIME_MIN = "min_time_min";

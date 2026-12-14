@@ -23,17 +23,64 @@ import java.util.Locale;
  *  2. 闸门通过后取一次位置做位移判断，小于 minDistance 不刷新，等下个 minTime 再判断；
  *  3. 位移达标 或 距上次刷新已达 minTime + maxRefresh → 立即完整刷新；
  *  4. 手动触发（点卡片 / 设置页）无条件跳过闸门与阈值。
+ *
+ * 唯一例外：开机后一小段"联网探测窗口"。车机的 isConnected() 在移动数据建立中
+ * 会误报、CONNECTIVITY_CHANGE 也可能提前到达，所以窗口内不信任这些信号，
+ * 而是每 PROBE_INTERVAL 用真实天气请求探测；一旦成功立即结束窗口，
+ * 之后完全回到上面三个条件。窗口超时仍未成功也结束，避免无限探测。
+ * 探测失败绝不推进闸门时钟，避免留下"假刷新"把下次机会推迟 minTime。
+ * 没有亮屏刷新，也没有日常网络跃迁刷新。
  * 任何一步失败都会写入明确状态并刷新卡片，绝不让卡片停在"获取中"。
  */
 public class UpdateService extends IntentService {
 
     static final String ACTION_TICK = "com.gkui.carwidgets.TICK";
-    static final String ACTION_NETWORK = "com.gkui.carwidgets.NETWORK";
-    static final String ACTION_SCREEN = "com.gkui.carwidgets.SCREEN";
     static final String ACTION_FORCE = "com.gkui.carwidgets.FORCE";
+
+    /** 开机联网探测窗口上限：超过后回归三条件，避免无限轮询 */
+    private static final long PROBE_WINDOW_MS = 4 * 60L * 1000L;
+    /** 探测间隔 */
+    private static final long PROBE_INTERVAL_MS = 15 * 1000L;
+    /** 首次开机延迟：给桌面/系统一点稳定时间，不抢开机瞬间 */
+    private static final long PROBE_FIRST_DELAY_MS = 3 * 1000L;
+    /** 探测期间单次网络/定位/地名超时，避免一轮探测拖过间隔 */
+    private static final int PROBE_IO_TIMEOUT_MS = 2500;
+    private static final long PROBE_LOC_TIMEOUT_MS = 3000L;
 
     public UpdateService() {
         super("carwidgets-update");
+    }
+
+    /** 开机/重启后安排首次探测 */
+    static void startProbe(Context c) {
+        scheduleNext(c, PROBE_FIRST_DELAY_MS);
+    }
+
+    /**
+     * 是否处于开机联网探测窗口。
+     * 用 elapsedRealtime 归零惰性识别重启，覆盖 BOOT_COMPLETED 未送达的情形
+     * （车机/模拟器上应用处于 stopped 状态时收不到开机广播）。
+     */
+    private static boolean inProbeWindow(Context c) {
+        long boot = Prefs.getLong(c, Prefs.K_BOOT_TIME, -1L);
+        long now = SystemClock.elapsedRealtime();
+        // boot == -2：本次开机已放弃探测（窗口超时），只等下次开机重置
+        if (boot == -2L) return false;
+        if (boot < 0L || boot > now) {
+            // 从未记录过，或 elapsedRealtime 归零说明重启过：开一个新窗口
+            Prefs.put(c, Prefs.K_BOOT_TIME, now);
+            Prefs.put(c, Prefs.K_BOOT_SYNCED, false);
+            Prefs.put(c, Prefs.K_LAST_ATTEMPT, -1L);
+            boot = now;
+        }
+        if (Prefs.getBool(c, Prefs.K_BOOT_SYNCED, false)) return false;
+        if (now - boot < PROBE_WINDOW_MS) return true;
+
+        // 窗口超时仍未成功（只处理一次）：清掉闸门时钟，确保日后 isConnected
+        // 恢复 true 时正常逻辑第一次检查就立即刷新，不被探测期的陈旧时间挡住
+        Prefs.put(c, Prefs.K_BOOT_TIME, -2L);
+        Prefs.put(c, Prefs.K_LAST_REFRESH, -1L);
+        return false;
     }
 
     @Override
@@ -61,13 +108,14 @@ public class UpdateService extends IntentService {
         long minMs = minMin * 60L * 1000L;
         long maxMs = maxMin * 60L * 1000L;
 
-        // 亮屏先重算日历；天气卡一律先用缓存渲染，避免等待期空白/获取中
-        if (ACTION_SCREEN.equals(action)) {
-            WidgetRenderer.refresh(this, CalendarWidgetProvider.class);
-        }
+        // 天气卡一律先用缓存渲染，避免等待期空白/获取中
         WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
 
-        // 熄屏不唤醒定位/联网，改为在最长间隔时再检查；亮屏会立刻补一次
+        // 开机联网探测窗口：不信任 isConnected，直接用真实天气请求探测。
+        // 探测完全自包含（含成功后的闸门/地名/渲染），返回到下次检查的间隔。
+        if (!force && inProbeWindow(this)) return probeAttempt();
+
+        // 熄屏不唤醒定位/联网，改为在最长间隔时再检查；亮屏已不再触发刷新
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (!force && pm != null && !pm.isScreenOn()) return maxMs;
 
@@ -136,61 +184,144 @@ public class UpdateService extends IntentService {
             // 请求失败：保留上次缓存
         }
 
-        if (!weatherOk) {
-            setState(hasCache ? Prefs.STATUS_STALE : Prefs.STATUS_NET_ERROR);
-        } else {
-            // IP 兜底位置标记为粗略；设备自身定位为实时
-            setState(fix.approximate ? Prefs.STATUS_STALE : Prefs.STATUS_OK);
-        }
-
-        double oldLat = doublePref(Prefs.K_LAT, fix.lat);
-        double oldLon = doublePref(Prefs.K_LON, fix.lon);
+        // 定位坐标先落盘，失败也保留，下次可省掉一次定位
         Prefs.put(this, Prefs.K_LAT + "_s", String.valueOf(fix.lat));
         Prefs.put(this, Prefs.K_LON + "_s", String.valueOf(fix.lon));
         Prefs.put(this, Prefs.K_LOC_TIME, fix.time);
         Prefs.put(this, Prefs.K_APPROX, fix.approximate);
+
+        if (!weatherOk) {
+            setState(hasCache ? Prefs.STATUS_STALE : Prefs.STATUS_NET_ERROR);
+            Prefs.put(this, Prefs.K_LAST_REFRESH, now);
+            Prefs.put(this, Prefs.K_REFRESH_LAT + "_s", String.valueOf(fix.lat));
+            Prefs.put(this, Prefs.K_REFRESH_LON + "_s", String.valueOf(fix.lon));
+            WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
+            return minMs;
+        }
+
+        // IP 兜底位置标记为粗略；设备自身定位为实时
+        setState(fix.approximate ? Prefs.STATUS_STALE : Prefs.STATUS_OK);
+        // 任何一次真正同步成功（含手动）都结束开机探测窗口，避免多跑一轮探测
+        Prefs.put(this, Prefs.K_BOOT_SYNCED, true);
 
         // 更新闸门时钟与位移基准：拿到位置就算刷新过一次（天气失败亦然，避免反复重试）
         Prefs.put(this, Prefs.K_LAST_REFRESH, now);
         Prefs.put(this, Prefs.K_REFRESH_LAT + "_s", String.valueOf(fix.lat));
         Prefs.put(this, Prefs.K_REFRESH_LON + "_s", String.valueOf(fix.lon));
 
-        // 城市名：手动模式用用户指定地名；真实坐标按经纬度反查；只有 IP 兜底才用 IP 地名
+        resolveAndStoreCity(fix, 4500, minKm);
+
+        WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
+        return minMs;
+    }
+
+    /**
+     * 开机探测窗口内的一次尝试（完全自包含）。
+     * 成功：写缓存 + 闸门 + 地名、结束窗口，返回 minMs 回归正常节奏；
+     * 失败：写明确状态、不推进闸门，返回 PROBE_INTERVAL 继续探测。
+     */
+    private long probeAttempt() {
+        // 节流：多次触发（闹钟 + 小组件 onUpdate）至少间隔 PROBE_INTERVAL
+        long now = SystemClock.elapsedRealtime();
+        long last = Prefs.getLong(this, Prefs.K_LAST_ATTEMPT, -1L);
+        if (last >= 0L && now - last < PROBE_INTERVAL_MS - 1000L) {
+            return Math.max(1000L, PROBE_INTERVAL_MS - (now - last));
+        }
+        Prefs.put(this, Prefs.K_LAST_ATTEMPT, now);
+
+        boolean manual = Prefs.getBool(this, Prefs.K_MANUAL_MODE, false);
+        Locator.Fix fix = manual ? manualFix() : Locator.current(this, PROBE_LOC_TIMEOUT_MS);
+        if (fix == null) {
+            setState(Prefs.STATUS_NO_LOCATION);
+            WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
+            return PROBE_INTERVAL_MS;
+        }
+
+        try {
+            WeatherClient.Weather w = WeatherClient.fetch(fix.lat, fix.lon,
+                    PROBE_IO_TIMEOUT_MS, PROBE_IO_TIMEOUT_MS);
+            Prefs.put(this, Prefs.K_TEMP, w.temp);
+            Prefs.put(this, Prefs.K_WCODE, w.code);
+            Prefs.put(this, Prefs.K_HUMIDITY, w.humidity);
+            Prefs.put(this, Prefs.K_FEELS, w.feelsLike);
+            Prefs.put(this, Prefs.K_PRECIP, w.precipitation);
+            Prefs.put(this, Prefs.K_CLOUD, w.cloudCover);
+            Prefs.put(this, Prefs.K_PRESSURE, w.pressureMsl);
+            Prefs.put(this, Prefs.K_PRESSURE_SURFACE, w.pressureSurface);
+            Prefs.put(this, Prefs.K_WIND_SPEED, w.windSpeed);
+            Prefs.put(this, Prefs.K_WIND_DIR, w.windDir);
+            Prefs.put(this, Prefs.K_WIND_GUST, w.windGust);
+            Prefs.put(this, Prefs.K_RADIATION, w.radiation);
+            Prefs.put(this, Prefs.K_RADIATION_DIRECT, w.radiationDirect);
+            Prefs.put(this, Prefs.K_RADIATION_DIFFUSE, w.radiationDiffuse);
+            Prefs.put(this, Prefs.K_IS_DAY, w.isDay);
+            Prefs.put(this, Prefs.K_WEATHER_TIME, System.currentTimeMillis());
+        } catch (Exception e) {
+            // 真正还没联网：保留缓存，写明确状态，绝不推进闸门时钟
+            boolean hasCache = !Float.isNaN(Prefs.getFloat(this, Prefs.K_TEMP, Float.NaN));
+            setState(hasCache ? Prefs.STATUS_STALE : Prefs.STATUS_NET_ERROR);
+            WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
+            return PROBE_INTERVAL_MS;
+        }
+
+        // 探测成功：落盘位置，结束窗口，收尾与正常刷新一致
+        Prefs.put(this, Prefs.K_LAT + "_s", String.valueOf(fix.lat));
+        Prefs.put(this, Prefs.K_LON + "_s", String.valueOf(fix.lon));
+        Prefs.put(this, Prefs.K_LOC_TIME, fix.time);
+        Prefs.put(this, Prefs.K_APPROX, fix.approximate);
+        Prefs.put(this, Prefs.K_BOOT_SYNCED, true);
+        setState(fix.approximate ? Prefs.STATUS_STALE : Prefs.STATUS_OK);
+
+        Prefs.put(this, Prefs.K_LAST_REFRESH, SystemClock.elapsedRealtime());
+        Prefs.put(this, Prefs.K_REFRESH_LAT + "_s", String.valueOf(fix.lat));
+        Prefs.put(this, Prefs.K_REFRESH_LON + "_s", String.valueOf(fix.lon));
+        float minKm = clampFloat(Prefs.getFloat(this, Prefs.K_MIN_DIST_KM, Prefs.DEF_MIN_DIST_KM),
+                Prefs.RANGE_MIN_DIST_LO, Prefs.RANGE_MIN_DIST_HI);
+        resolveAndStoreCity(fix, PROBE_IO_TIMEOUT_MS, minKm);
+        WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
+        return minTimeMs(this);
+    }
+
+    /**
+     * 城市名落盘：手动模式用用户指定地名；真实坐标按经纬度反查；仅 IP 兜底才用 IP 地名。
+     * 探测期用短超时，正常刷新用默认超时。
+     */
+    private void resolveAndStoreCity(Locator.Fix fix, int placeTimeoutMs, float minKm) {
+        boolean manual = Prefs.getBool(this, Prefs.K_MANUAL_MODE, false);
+        double oldLat = doublePref(Prefs.K_LAT, fix.lat);
+        double oldLon = doublePref(Prefs.K_LON, fix.lon);
         String city = Prefs.getString(this, Prefs.K_CITY, "");
-        // 版本号升级后强制重算一次：清掉早期版本遗留的繁体/坐标字符串脏缓存
         final int CITY_SCHEMA = 2;
         int oldSchema = Prefs.getInt(this, Prefs.K_CITY_SCHEMA, 0);
         boolean schemaUpgraded = oldSchema < CITY_SCHEMA;
-        boolean needResolve = TextUtils.isEmpty(city)
+        boolean needResolve = city.length() == 0
                 || distanceKm(oldLat, oldLon, fix.lat, fix.lon) >= minKm
                 || schemaUpgraded;
         if (manual) {
             String mc = Prefs.getString(this, Prefs.K_MANUAL_CITY, "");
-            if (!TextUtils.isEmpty(mc)) {
+            if (mc != null && mc.length() > 0) {
                 Prefs.put(this, Prefs.K_CITY, mc);
             } else if (needResolve) {
-                // 手动输入的是纯坐标、没有地名：按坐标反查真实区级地名
-                String resolved = Locator.placeName(fix.lat, fix.lon);
-                if (TextUtils.isEmpty(resolved)) resolved = resolveCity(fix.lat, fix.lon);
-                if (!TextUtils.isEmpty(resolved)) Prefs.put(this, Prefs.K_CITY, resolved);
+                String resolved = Locator.placeName(fix.lat, fix.lon, placeTimeoutMs);
+                if (isEmpty(resolved)) resolved = resolveCity(fix.lat, fix.lon);
+                if (!isEmpty(resolved)) Prefs.put(this, Prefs.K_CITY, resolved);
             }
         } else if (fix.approximate) {
-            // 仅 IP 兜底时地名才取自 IP（此时本就粗略）
-            if (!TextUtils.isEmpty(fix.city)) Prefs.put(this, Prefs.K_CITY, Locator.toSimple(fix.city));
+            if (!isEmpty(fix.city)) Prefs.put(this, Prefs.K_CITY, Locator.toSimple(fix.city));
             else if (needResolve) {
                 String r = Locator.ipLabel();
-                if (!TextUtils.isEmpty(r)) Prefs.put(this, Prefs.K_CITY, Locator.toSimple(r));
+                if (!isEmpty(r)) Prefs.put(this, Prefs.K_CITY, Locator.toSimple(r));
             }
         } else if (needResolve) {
-            // 真实定位：按坐标反查到区级；反查失败保留上次的真实地名，绝不用 IP 地名覆盖
-            String resolved = Locator.placeName(fix.lat, fix.lon);
-            if (TextUtils.isEmpty(resolved)) resolved = resolveCity(fix.lat, fix.lon);
-            if (!TextUtils.isEmpty(resolved)) Prefs.put(this, Prefs.K_CITY, resolved);
+            String resolved = Locator.placeName(fix.lat, fix.lon, placeTimeoutMs);
+            if (isEmpty(resolved)) resolved = resolveCity(fix.lat, fix.lon);
+            if (!isEmpty(resolved)) Prefs.put(this, Prefs.K_CITY, resolved);
         }
         Prefs.put(this, Prefs.K_CITY_SCHEMA, CITY_SCHEMA);
+    }
 
-        WidgetRenderer.refresh(this, WeatherWidgetProvider.class);
-        return minMs;
+    private static boolean isEmpty(String s) {
+        return s == null || s.length() == 0;
     }
 
     /** 从手动设置读取经纬度，构造一个非粗略的 Fix */

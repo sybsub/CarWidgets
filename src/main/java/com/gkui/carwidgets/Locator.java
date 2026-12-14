@@ -36,6 +36,11 @@ final class Locator {
 
     /** 主动定位：新缓存 -> 请求一次 -> 旧缓存 -> IP 兜底 */
     static Fix current(Context c) {
+        return current(c, 6000L);
+    }
+
+    /** 开机探测用更短的主动定位等待，避免拖过探测间隔 */
+    static Fix current(Context c, long requestTimeoutMs) {
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) return fromIp();
 
@@ -43,8 +48,8 @@ final class Locator {
         Location recent = bestKnown(lm, 5 * 60 * 1000L);
         if (recent != null) return toFix(recent, false);
 
-        // 2) 主动请求一次系统定位（network + gps），最多等 6 秒
-        Location fresh = requestOnce(lm, 6000L);
+        // 2) 主动请求一次系统定位（network + gps）
+        Location fresh = requestOnce(lm, requestTimeoutMs);
         if (fresh != null) return toFix(fresh, false);
 
         // 3) 旧 last known 也比 IP 出口位置准
@@ -148,23 +153,28 @@ final class Locator {
 
     /** 基于经纬度反查中文地名（免 key，精确 to 区县），优先于 Geocoder/IP */
     static String placeName(double lat, double lon) {
+        return placeName(lat, lon, 4500);
+    }
+
+    /** 开机探测用短超时 */
+    static String placeName(double lat, double lon, int timeoutMs) {
         // HTTPS 在国内车机常被 DNS 污染导致超时；HTTP 实测稳定，故 HTTP 优先、HTTPS 兜底
         String[] schemes = {"http", "https"};
         for (String scheme : schemes) {
-            String name = placeNameOnce(scheme, lat, lon);
+            String name = placeNameOnce(scheme, lat, lon, timeoutMs);
             if (name != null && name.length() > 0) return name;
         }
         return null;
     }
 
-    private static String placeNameOnce(String scheme, double lat, double lon) {
+    private static String placeNameOnce(String scheme, double lat, double lon, int timeoutMs) {
         HttpURLConnection conn = null;
         try {
             String url = scheme + "://api.bigdatacloud.net/data/reverse-geocode-client"
                     + "?latitude=" + lat + "&longitude=" + lon + "&localityLanguage=zh-CN";
             conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(4500);
-            conn.setReadTimeout(4500);
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
             conn.setRequestMethod("GET");
             if (conn.getResponseCode() != 200) return null;
             BufferedReader br = new BufferedReader(

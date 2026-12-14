@@ -48,6 +48,11 @@ final class WeatherClient {
     };
 
     static Weather fetch(double lat, double lon) throws Exception {
+        return fetch(lat, lon, 4500, 4500);
+    }
+
+    /** 开机探测用短超时：数据未建立时快速失败，避免拖过探测间隔 */
+    static Weather fetch(double lat, double lon, int connectMs, int readMs) throws Exception {
         String query = "?latitude=" + lat
                 + "&longitude=" + lon
                 + "&current=" + FIELDS
@@ -55,7 +60,7 @@ final class WeatherClient {
         Exception lastError = null;
         for (String base : ENDPOINTS) {
             try {
-                return fetchOnce(base + query);
+                return fetchOnce(base + query, connectMs, readMs);
             } catch (Exception e) {
                 lastError = e;
             }
@@ -63,10 +68,10 @@ final class WeatherClient {
         throw lastError != null ? lastError : new IOExceptionLite("no endpoint");
     }
 
-    private static Weather fetchOnce(String url) throws Exception {
+    private static Weather fetchOnce(String url, int connectMs, int readMs) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(4500);
-        conn.setReadTimeout(4500);
+        conn.setConnectTimeout(connectMs);
+        conn.setReadTimeout(readMs);
         conn.setRequestMethod("GET");
         conn.setDoInput(true);
         try {
