@@ -29,9 +29,7 @@ final class WidgetRenderer {
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_weather);
 
         String city = Locator.toSimple(Prefs.getString(c, Prefs.K_CITY, ""));
-        boolean approx = Prefs.getBool(c, Prefs.K_APPROX, false);
         String cityText = city.length() > 0 ? city : c.getString(R.string.place_current);
-        if (approx) cityText += " · 粗略";
         rv.setTextViewText(R.id.tv_city, cityText);
 
         float temp = Prefs.getFloat(c, Prefs.K_TEMP, Float.NaN);

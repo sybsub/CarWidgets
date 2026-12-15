@@ -40,6 +40,7 @@ public class SettingsActivity extends Activity implements View.OnClickListener {
     private EditText etMinTime;
     private EditText etMinDist;
     private EditText etMaxRefresh;
+    private EditText etProbeWait;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +53,7 @@ public class SettingsActivity extends Activity implements View.OnClickListener {
         etMinTime = (EditText) findViewById(R.id.et_min_time);
         etMinDist = (EditText) findViewById(R.id.et_min_dist);
         etMaxRefresh = (EditText) findViewById(R.id.et_max_refresh);
+        etProbeWait = (EditText) findViewById(R.id.et_probe_wait);
 
         for (int id : CITY_BTNS) findViewById(id).setOnClickListener(this);
         findViewById(R.id.btn_save_coord).setOnClickListener(this);
@@ -69,6 +71,7 @@ public class SettingsActivity extends Activity implements View.OnClickListener {
         etMinTime.setText(String.valueOf(Prefs.getInt(this, Prefs.K_MIN_TIME_MIN, Prefs.DEF_MIN_TIME_MIN)));
         etMinDist.setText(String.valueOf(Prefs.getFloat(this, Prefs.K_MIN_DIST_KM, Prefs.DEF_MIN_DIST_KM)));
         etMaxRefresh.setText(String.valueOf(Prefs.getInt(this, Prefs.K_MAX_REFRESH_MIN, Prefs.DEF_MAX_REFRESH_MIN)));
+        etProbeWait.setText(String.valueOf(Prefs.getInt(this, Prefs.K_PROBE_WAIT_SEC, Prefs.DEF_PROBE_WAIT_SEC)));
     }
 
     /** 输入框默认带出当前记录的经纬度：手动值优先，否则用最后一次定位值 */
@@ -147,12 +150,13 @@ public class SettingsActivity extends Activity implements View.OnClickListener {
 
     /** 保存刷新规则，超范围夹到边界；重排闹钟让新间隔立即生效 */
     private void saveRules() {
-        int minTime, maxRefresh;
+        int minTime, maxRefresh, probeWait;
         float minDist;
         try {
             minTime = Integer.parseInt(etMinTime.getText().toString().trim());
             minDist = Float.parseFloat(etMinDist.getText().toString().trim());
             maxRefresh = Integer.parseInt(etMaxRefresh.getText().toString().trim());
+            probeWait = Integer.parseInt(etProbeWait.getText().toString().trim());
         } catch (Exception e) {
             Toast.makeText(this, "请输入有效数字", Toast.LENGTH_SHORT).show();
             return;
@@ -160,14 +164,16 @@ public class SettingsActivity extends Activity implements View.OnClickListener {
         int mt = clamp(minTime, Prefs.RANGE_MIN_TIME_LO, Prefs.RANGE_MIN_TIME_HI);
         float md = clamp(minDist, Prefs.RANGE_MIN_DIST_LO, Prefs.RANGE_MIN_DIST_HI);
         int mr = clamp(maxRefresh, Prefs.RANGE_MAX_REFRESH_LO, Prefs.RANGE_MAX_REFRESH_HI);
+        int pw = clamp(probeWait, Prefs.RANGE_PROBE_WAIT_LO, Prefs.RANGE_PROBE_WAIT_HI);
         Prefs.put(this, Prefs.K_MIN_TIME_MIN, mt);
         Prefs.put(this, Prefs.K_MIN_DIST_KM, md);
         Prefs.put(this, Prefs.K_MAX_REFRESH_MIN, mr);
+        Prefs.put(this, Prefs.K_PROBE_WAIT_SEC, pw);
         // 闸门时钟归零，让新规则在下一次检查就能完整生效
         Prefs.put(this, Prefs.K_LAST_REFRESH, -1L);
         UpdateService.scheduleNext(this, UpdateService.minTimeMs(this));
         fillRuleInputs();
-        Toast.makeText(this, "已保存：间隔" + mt + "分 / 位移" + md + "公里 / 增量" + mr + "分",
+        Toast.makeText(this, "已保存：间隔" + mt + "分 / 位移" + md + "公里 / 增量" + mr + "分 / 开机等待" + pw + "秒",
                 Toast.LENGTH_SHORT).show();
     }
 
@@ -185,7 +191,6 @@ public class SettingsActivity extends Activity implements View.OnClickListener {
         Prefs.put(this, Prefs.K_MANUAL_LON_S, String.valueOf(lon));
         Prefs.put(this, Prefs.K_MANUAL_CITY, label);
         Prefs.put(this, Prefs.K_CITY, label);
-        Prefs.put(this, Prefs.K_APPROX, false);
         refreshCurrent();
         Toast.makeText(this, "已设置 " + label + "，正在刷新天气", Toast.LENGTH_SHORT).show();
         triggerUpdate();

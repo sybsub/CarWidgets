@@ -20,8 +20,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 定位：优先主动请求一次系统定位（车机 last known 常为空），带时效的 last known 兜底，
- * 最后才用 IP 反查（仅粗略，车机 4G 出口 IP 常与真实位置不符）。
+ * 定位：只认系统 GPS 数据，不做 IP 反查兜底（车机 4G 出口 IP 常与真实位置不符）。
+ * 主动请求一次 GPS -> 带时效的 last known -> 旧 last known；都拿不到就返回 null。
  * 天气始终按经纬度请求，城市名仅作显示标签。
  */
 final class Locator {
@@ -30,60 +30,48 @@ final class Locator {
         double lat;
         double lon;
         long time;
-        String city;
-        boolean approximate;
     }
 
-    /** 主动定位：新缓存 -> 请求一次 -> 旧缓存 -> IP 兜底 */
+    /** 主动定位：新 GPS -> 请求一次 -> 旧 GPS；无 IP 兜底，失败返回 null */
     static Fix current(Context c) {
         return current(c, 6000L);
     }
 
-    /** 开机探测用更短的主动定位等待，避免拖过探测间隔 */
     static Fix current(Context c, long requestTimeoutMs) {
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-        if (lm == null) return fromIp();
+        if (lm == null) return null;
 
-        // 1) 5 分钟内的 last known 直接用（其他 app 刚定位过）
+        // 1) 5 分钟内的 GPS last known 直接用
         Location recent = bestKnown(lm, 5 * 60 * 1000L);
-        if (recent != null) return toFix(recent, false);
+        if (recent != null) return toFix(recent);
 
-        // 2) 主动请求一次系统定位（network + gps）
+        // 2) 主动请求一次 GPS 定位
         Location fresh = requestOnce(lm, requestTimeoutMs);
-        if (fresh != null) return toFix(fresh, false);
+        if (fresh != null) return toFix(fresh);
 
-        // 3) 旧 last known 也比 IP 出口位置准
+        // 3) 旧 GPS last known 也比没有强
         Location stale = bestKnown(lm, Long.MAX_VALUE);
-        if (stale != null) return toFix(stale, false);
+        if (stale != null) return toFix(stale);
 
-        // 4) 最后才 IP 兜底（车机 4G 出口 IP 常在北京，仅粗略）
-        return fromIp();
+        // 4) 无 GPS 数据即失败，绝不用 IP 猜测位置
+        return null;
     }
 
-    private static Fix toFix(Location l, boolean approximate) {
+    private static Fix toFix(Location l) {
         Fix f = new Fix();
         f.lat = l.getLatitude();
         f.lon = l.getLongitude();
         f.time = l.getTime();
-        f.approximate = approximate;
         return f;
     }
 
-    /** 取时效内最新的 last known */
+    /** 取时效内最新的 GPS last known */
     private static Location bestKnown(LocationManager lm, long maxAgeMs) {
         long now = System.currentTimeMillis();
         Location best = null;
-        String[] providers = new String[] {
-                LocationManager.PASSIVE_PROVIDER,
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.GPS_PROVIDER
-        };
-        for (String p : providers) {
-            Location l = safeGet(lm, p);
-            if (l != null && now - l.getTime() <= maxAgeMs
-                    && (best == null || l.getTime() > best.getTime())) {
-                best = l;
-            }
+        Location l = safeGet(lm, LocationManager.GPS_PROVIDER);
+        if (l != null && now - l.getTime() <= maxAgeMs) {
+            best = l;
         }
         return best;
     }
@@ -115,9 +103,7 @@ final class Locator {
         boolean requested = false;
         try {
             String[] providers = new String[] {
-                    LocationManager.NETWORK_PROVIDER,
-                    LocationManager.GPS_PROVIDER,
-                    LocationManager.PASSIVE_PROVIDER
+                    LocationManager.GPS_PROVIDER
             };
             for (String p : providers) {
                 try {
@@ -136,19 +122,6 @@ final class Locator {
             try { lm.removeUpdates(listener); } catch (Exception ignored) {}
             ht.quit();
         }
-    }
-
-    /** 无经纬度缓存时，用 IP 反查获取粗略经纬度 */
-    private static Fix fromIp() {
-        IpResult ip = queryIp();
-        if (ip == null) return null;
-        Fix f = new Fix();
-        f.lat = ip.lat;
-        f.lon = ip.lon;
-        f.city = ip.city;
-        f.time = System.currentTimeMillis();
-        f.approximate = true;
-        return f;
     }
 
     /** 基于经纬度反查中文地名（免 key，精确 to 区县），优先于 Geocoder/IP */
@@ -397,51 +370,4 @@ final class Locator {
         return toSimple(s).replace("市", "").replace("县", "").replace("自治州", "").trim();
     }
 
-    /** 仅取 IP 归属地的省市文本，用作显示标签兜底 */
-    static String ipLabel() {
-        IpResult ip = queryIp();
-        if (ip == null || ip.city == null || ip.city.length() == 0) return null;
-        String region = ip.region == null ? "" : ip.region;
-        region = region.replace("省", "").replace("市", "").replace("自治区", "");
-        String city = ip.city.replace("市", "");
-        if (region.length() > 0 && !region.equals(city)) return region + " · " + city;
-        return city;
-    }
-
-    private static final class IpResult {
-        double lat;
-        double lon;
-        String city;
-        String region;
-    }
-
-    private static IpResult queryIp() {
-        HttpURLConnection conn = null;
-        try {
-            String url = "http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,lat,lon";
-            conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(4000);
-            conn.setReadTimeout(4000);
-            conn.setRequestMethod("GET");
-            if (conn.getResponseCode() != 200) return null;
-            BufferedReader br = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), Charset.forName("UTF-8")));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) sb.append(line);
-            br.close();
-            JSONObject o = new JSONObject(sb.toString());
-            if (!"success".equals(o.optString("status"))) return null;
-            IpResult r = new IpResult();
-            r.lat = o.getDouble("lat");
-            r.lon = o.getDouble("lon");
-            r.city = o.optString("city", "");
-            r.region = o.optString("regionName", "");
-            return r;
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
 }

@@ -122,7 +122,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="刷新规则（分钟 / 公里）"
+            android:text="刷新规则（分钟 / 公里 / 秒）"
             android:textColor="#FFFFFFFF"
             android:textSize="19sp" />
 
@@ -130,7 +130,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="检查间隔内不取位置；超过检查间隔后位移达标或到最长间隔才刷新。最长间隔 = 检查间隔 + 最长增量。范围：间隔 1-30 分、位移 0.5-5 公里、增量 15-120 分。"
+            android:text="开机后等待设定秒数，用缓存坐标刷新一次天气，之后按下列规则刷新。检查间隔内不取位置；超过检查间隔后位移达标或到最长间隔才刷新。范围：间隔 1-30 分、位移 0.5-5 公里、增量 15-120 分、开机等待 0-600 秒。"
             android:textColor="#FFB8C4D0"
             android:textSize="14sp" />
 
@@ -198,6 +198,30 @@
 
             <EditText
                 android:id="@+id/et_max_refresh"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="number"
+                android:textColor="#FFFFFFFF"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="170dp"
+                android:layout_height="wrap_content"
+                android:text="开机等待（秒）"
+                android:textColor="#FF8FCAD8"
+                android:textSize="17sp" />
+
+            <EditText
+                android:id="@+id/et_probe_wait"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"

@@ -17,8 +17,7 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         Prefs.put(c, Prefs.K_BOOT_TIME, SystemClock.elapsedRealtime());
-        Prefs.put(c, Prefs.K_BOOT_SYNCED, false);
-        Prefs.put(c, Prefs.K_LAST_ATTEMPT, -1L);
+        Prefs.put(c, Prefs.K_BOOT_PROBED, false);
         WidgetRenderer.refreshAll(c);
         UpdateService.startProbe(c);
     }

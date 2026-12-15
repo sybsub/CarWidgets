@@ -16,14 +16,23 @@ final class Prefs {
     static final String K_LAT = "lat";
     static final String K_LON = "lon";
     static final String K_LOC_TIME = "loc_time";
+    /** 上次反查城市名时的坐标基准（实际存储键带 _s 后缀）。
+     *  必须与 K_LAT/K_LON 分开：后者每次刷新都会被 storeFix 覆盖，
+     *  拿它做位移判断会永远算出 0，导致城市名再也不更新。 */
+    static final String K_CITY_LAT = "city_lat";
+    static final String K_CITY_LON = "city_lon";
     static final String K_TEMP = "temp";
     static final String K_WCODE = "wcode";
     static final String K_WEATHER_TIME = "weather_time";
-    static final String K_LAST_ATTEMPT = "last_attempt";
-    /** 本次开机的 elapsedRealtime，用于识别重启并开启联网探测窗口 */
+    /** 本次开机的 elapsedRealtime，用于识别重启并触发单次缓存探测 */
     static final String K_BOOT_TIME = "boot_time";
-    /** 本次开机已成功同步：探测窗口立即结束，恢复原刷新规则 */
-    static final String K_BOOT_SYNCED = "boot_synced";
+    /** 本次开机的单次缓存探测是否已执行（无论成败），开机后只做一次 */
+    static final String K_BOOT_PROBED = "boot_probed";
+    /** 开机后等待多少秒再用缓存坐标刷新一次（给网络/GPS 就绪时间） */
+    static final String K_PROBE_WAIT_SEC = "probe_wait_sec";
+    static final int DEF_PROBE_WAIT_SEC = 60;
+    static final int RANGE_PROBE_WAIT_LO = 0;
+    static final int RANGE_PROBE_WAIT_HI = 600;
 
     /* 刷新规则：minTime 闸门 + 位移阈值 + 最长间隔（三者相加） */
     static final String K_MIN_TIME_MIN = "min_time_min";
@@ -51,9 +60,6 @@ final class Prefs {
     static final String STATUS_STALE = "stale";
     static final String STATUS_NO_LOCATION = "no_location";
     static final String STATUS_NET_ERROR = "net_error";
-    /** 定位是否粗略（IP 兜底） */
-    static final String K_APPROX = "approx";
-
     /* 手动指定位置：车机系统定位/坐标反查不可靠时的最终兜底 */
     static final String K_MANUAL_MODE = "manual_mode";
     static final String K_MANUAL_LAT_S = "manual_lat_s";
